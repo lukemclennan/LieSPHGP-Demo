@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LieSPHGP — Stochastic Port-Hamiltonian Neural Process on SO(3)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+  :root{
+    --bg: #0b0e14;
+    --panel: #131826;
+    --panel-2: #171d2e;
+    --border: #262d40;
+    --text: #dbe2f0;
+    --text-dim: #8a93a8;
+    --accent: #3498db;
+    --accent2: #00bcd4;
+    --green: #2ecc71;
+    --red: #e74c3c;
+    --bob: #cc4d4d;
+    --yellow: #f1c40f;
+    --mono: "SF Mono", "Consolas", "Menlo", monospace;
+  }
+  *{ box-sizing: border-box; }
+  html,body{
+    margin:0; padding:0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a{ color: var(--accent2); }
+  html,body{ height:100%; }
+  header{
+    padding: 9px 24px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #0e1220, #0b0e14);
+    display:flex; align-items:baseline; gap:14px; flex-wrap:wrap;
+  }
+  header h1{
+    margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.2px; white-space:nowrap;
+  }
+  header h1 .tag{
+    display:inline-block; margin-left:8px; font-size:10px; font-weight:700;
+    color:#0b0e14; background: var(--accent2); border-radius: 4px; padding: 2px 6px;
+    vertical-align: middle;
+  }
+  header p{ margin: 0; color: var(--text-dim); font-size: 11px; line-height:1.3; }
+  nav{
+    display:flex; gap: 2px; padding: 0 24px; border-bottom: 1px solid var(--border);
+    background: var(--bg); flex-wrap: wrap;
+  }
+  nav button{
+    background: none; border: none; color: var(--text-dim); font-size: 12.5px;
+    padding: 7px 13px; cursor: pointer; border-bottom: 2px solid transparent;
+    font-family: inherit; font-weight: 600;
+  }
+  nav button:hover{ color: var(--text); }
+  nav button.active{ color: var(--text); border-bottom-color: var(--accent2); }
+  main{ padding: 12px 24px 16px; max-width: 1360px; margin: 0 auto; }
+  .tabpanel{ display:none; }
+  .tabpanel.active{ display:block; }
+  .grid{ display:grid; gap: 8px; }
+  .grid.cols-2{ grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .grid.sim{ grid-template-columns: 400px minmax(0,1fr); align-items:start; }
+  @media (max-width: 980px){ .grid.sim{ grid-template-columns: 1fr; } .grid.cols-2{ grid-template-columns: 1fr; } }
+
+  .panel{
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 13px;
+  }
+  .panel h2{ margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-dim); }
+  .panel h3{ margin: 8px 0 5px; font-size: 12px; color: var(--text); }
+  .panel p{ font-size: 11.5px; line-height: 1.4; color: var(--text-dim); margin: 4px 0; }
+  .panel p.lead{ color: var(--text); }
+
+  canvas.scene{
+    width: 100%; max-width: 380px; aspect-ratio: 1/1; background: radial-gradient(circle at 50% 35%, #141a2a, #0a0d16 75%);
+    border-radius: 8px; display:block; margin: 0 auto; cursor: grab; border: 1px solid var(--border);
+  }
+  .grid.cols-2 canvas.scene{ max-width: 210px; }
+  canvas.scene:active{ cursor: grabbing; }
+  .scene-wrap{ position: relative; }
+  .scene-hint{
+    position:absolute; top:6px; left:6px; font-family: var(--mono); font-size: 9.5px;
+    color: var(--text-dim); background: rgba(11,14,20,0.6); padding: 2px 6px; border-radius: 4px;
+    pointer-events:none;
+  }
+  .hud{
+    font-family: var(--mono); font-size: 11px; color: var(--text); display:grid;
+    grid-template-columns: repeat(2,1fr); gap: 3px 12px; margin-top: 6px;
+  }
+  .hud span.k{ color: var(--text-dim); }
+  .hud span.v{ font-weight: 700; }
+  .hud span.v.warn{ color: var(--yellow); }
+  .hud span.v.bad{ color: var(--red); }
+  .hud span.v.good{ color: var(--green); }
+
+  .controls{ display:flex; flex-direction:column; gap: 6px; }
+  .row{ display:flex; align-items:center; gap: 8px; }
+  .row label{ flex: 0 0 108px; font-size: 11px; color: var(--text-dim); }
+  .row input[type=range]{ flex:1; accent-color: var(--accent2); }
+  .row select{
+    flex:1; background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 8px; font-size: 11.5px; font-family: inherit;
+  }
+  .row .val{ width: 42px; text-align:right; font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+  .row.check{ gap: 8px; }
+  .btnrow{ display:flex; gap: 6px; flex-wrap: wrap; }
+  button.btn{
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 11px; font-size: 11.5px; cursor:pointer; font-family: inherit; font-weight:600;
+  }
+  button.btn:hover{ border-color: var(--accent2); color: var(--accent2); }
+  button.btn.primary{ background: var(--accent2); color: #05131a; border-color: var(--accent2); }
+  button.btn.primary:hover{ filter: brightness(1.1); color:#05131a; }
+  button.btn.active{ border-color: var(--accent2); color: var(--accent2); }
+
+  .chart-title{ font-size: 11px; color: var(--text-dim); margin: 6px 0 2px; font-weight:600; }
+  canvas.chart{ width:100%; height: 72px; display:block; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border); }
+
+  table.eqtable{ width:100%; border-collapse: collapse; font-size: 11px; margin-top: 5px;}
+  table.eqtable th, table.eqtable td{ border: 1px solid var(--border); padding: 3px 6px; text-align:left; }
+  table.eqtable th{ background: var(--panel-2); color: var(--text-dim); font-weight:600; }
+  table.eqtable td.hl{ background: rgba(0,188,212,0.08); color: var(--accent2); font-weight:600; }
+
+  .eqn{
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; margin: 5px 0; overflow-x: auto; color: #cfe3ee;
+  }
+  .eqn .katex{ font-size: 0.92em; }
+  .eqn .katex-display{ margin: 1px 0; }
+  .eqn small{ display:block; font-family: var(--mono); color: var(--text-dim); font-size: 10px; margin-top:4px; white-space: normal; line-height:1.3;}
+  sup{ font-size: 0.7em; } sub{ font-size: 0.7em; }
+
+  .badge{ display:inline-block; font-size: 10px; font-weight:700; padding: 1px 6px; border-radius: 999px; margin-left: 6px; }
+  .badge.synthetic{ background: rgba(241,196,15,0.15); color: var(--yellow); border: 1px solid rgba(241,196,15,0.4); }
+  .badge.live{ background: rgba(46,204,113,0.15); color: var(--green); border: 1px solid rgba(46,204,113,0.4); }
+
+  .legend{ display:flex; gap: 10px; flex-wrap:wrap; font-size: 10px; color: var(--text-dim); margin-top: 3px; }
+  .legend .sw{ display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align: -1px; }
+
+  code, pre{ font-family: var(--mono); }
+  pre{
+    background: #0a0d16; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+    font-size: 11px; overflow-x:auto; color: #c9d6e8;
+  }
+  ul.tight li{ margin-bottom: 2px; }
+  .note{ font-size: 10.5px; color: var(--text-dim); border-left: 2px solid var(--border); padding-left: 8px; margin-top: 6px;}
+  footer{ text-align:center; padding: 6px; color: var(--text-dim); font-size: 10px; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>LieSPHGP <span class="tag">interactive demo</span></h1>
+  <p>Stochastic Port-Hamiltonian Neural Process on Riemannian Lie manifolds — the repo's <code>windy_pendulum_3d</code> physics, live in-browser.</p>
+</header>
+
+<nav>
+  <button class="tab-btn active" data-tab="sim">Live Simulator</button>
+  <button class="tab-btn" data-tab="manifold">Manifold Integrity</button>
+  <button class="tab-btn" data-tab="control">Controller</button>
+  <button class="tab-btn" data-tab="math">Math &amp; Architecture</button>
+</nav>
+
+<main>
+
+  <!-- ============================= SIMULATOR TAB ============================= -->
+  <section class="tabpanel active" id="tab-sim">
+    <div class="grid sim">
+      <div class="panel">
+        <h2>Windy 3D Pendulum on SO(3)</h2>
+        <div class="scene-wrap">
+          <canvas class="scene" id="simCanvas" width="560" height="560"></canvas>
+          <div class="scene-hint">drag to orbit · scroll to zoom</div>
+        </div>
+        <div class="hud" id="simHud"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Controls</h2>
+        <div class="controls">
+          <div class="btnrow">
+            <button class="btn primary" id="simPlay">Pause</button>
+            <button class="btn" id="simReset">Reset</button>
+            <div style="flex:1"></div>
+            <button class="btn speed active" data-speed="1">1×</button>
+            <button class="btn speed" data-speed="2">2×</button>
+            <button class="btn speed" data-speed="4">4×</button>
+          </div>
+
+          <div class="row">
+            <label>Wind type</label>
+            <select id="windType">
+              <option value="sine">sine</option>
+              <option value="square">square</option>
+              <option value="random">random</option>
+              <option value="constant">constant</option>
+              <option value="none">none</option>
+            </select>
+          </div>
+          <div class="row">
+            <label>Wind amplitude</label>
+            <input type="range" id="windStd" min="0" max="6" step="0.1" value="1.5">
+            <span class="val" id="windStdVal">1.5</span>
+          </div>
+          <div class="row">
+            <label>Process noise σ</label>
+            <input type="range" id="sigma" min="0" max="5" step="0.1" value="1.0">
+            <span class="val" id="sigmaVal">1.0</span>
+          </div>
+          <div class="row">
+            <label>Friction</label>
+            <input type="range" id="friction" min="0" max="1" step="0.02" value="0.15">
+            <span class="val" id="frictionVal">0.15</span>
+          </div>
+          <div class="row check">
+            <label>State-dependent</label>
+            <input type="checkbox" id="varyingFriction" checked>
+            <span style="font-size:11.5px;color:var(--text-dim)">friction scales with height &amp; speed</span>
+          </div>
+
+          <h3 style="margin-top:6px;">Body-frame control torque u</h3>
+          <div class="row"><label>u<sub>x</sub></label><input type="range" id="ux" min="-2" max="2" step="0.05" value="0"><span class="val" id="uxVal">0.00</span></div>
+          <div class="row"><label>u<sub>y</sub></label><input type="range" id="uy" min="-2" max="2" step="0.05" value="0"><span class="val" id="uyVal">0.00</span></div>
+          <div class="row"><label>u<sub>z</sub></label><input type="range" id="uz" min="-2" max="2" step="0.05" value="0"><span class="val" id="uzVal">0.00</span></div>
+        </div>
+
+        <div class="chart-title">Hamiltonian energy H = T(ω) + V(q)</div>
+        <canvas class="chart" id="chartEnergy" width="700" height="140"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#3498db"></i>H total</span>
+          <span><i class="sw" style="background:#2ecc71"></i>T kinetic</span>
+          <span><i class="sw" style="background:#e74c3c"></i>V potential</span>
+        </div>
+
+        <div class="chart-title">Body angular velocity ω(t)</div>
+        <canvas class="chart" id="chartOmega" width="700" height="140"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#e74c3c"></i>ω_x</span>
+          <span><i class="sw" style="background:#2ecc71"></i>ω_y</span>
+          <span><i class="sw" style="background:#3498db"></i>ω_z</span>
+          <span><i class="sw" style="background:#f1c40f"></i>‖ω‖</span>
+        </div>
+
+        <p class="note">
+          Exact <code>windy_pendulum_3d</code> gym environment, re-implemented in JS with the same Lie-group Heun (Stratonovich) integrator — the env used to generate training trajectories for <code>src/models/</code>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= MANIFOLD INTEGRITY TAB ============================= -->
+  <section class="tabpanel" id="tab-manifold">
+    <div class="panel" style="margin-bottom:8px;">
+      <h2>Why integrate on the manifold?</h2>
+      <p class="lead">
+        Learning/integrating directly on SO(3) (vs. a Euclidean parameterization) avoids coordinate singularities and keeps rollouts stable. Two integrators run <b>side-by-side from the same initial condition &amp; noise</b>: the repo's exact exponential-map Lie-Heun integrator vs. a naive explicit-Euler update of the raw rotation matrix (no re-orthonormalization). Watch det(R) and ‖RᵀR − I‖.
+      </p>
+      <div class="btnrow" style="margin-top:6px;">
+        <button class="btn primary" id="manPlay">Pause</button>
+        <button class="btn" id="manReset">Reset (same seed)</button>
+      </div>
+    </div>
+
+    <div class="grid cols-2">
+      <div class="panel">
+        <h2>Exact — Lie-group exp-map Heun</h2>
+        <canvas class="scene" id="manCanvasExact" width="480" height="480"></canvas>
+        <div class="hud" id="manHudExact"></div>
+      </div>
+      <div class="panel">
+        <h2>Naive — Euclidean explicit Euler</h2>
+        <canvas class="scene" id="manCanvasNaive" width="480" height="480"></canvas>
+        <div class="hud" id="manHudNaive"></div>
+      </div>
+    </div>
+
+    <div class="grid cols-2" style="margin-top:8px;">
+      <div class="panel">
+        <div class="chart-title">det(R) over time (should stay at 1.000)</div>
+        <canvas class="chart" id="chartDet" width="1400" height="150"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#00bcd4"></i>exact</span>
+          <span><i class="sw" style="background:#e74c3c"></i>naive</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="chart-title">‖RᵀR − I‖<sub>F</sub> (log scale, should stay at 0)</div>
+        <canvas class="chart" id="chartOrth" width="1400" height="150"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#00bcd4"></i>exact</span>
+          <span><i class="sw" style="background:#e74c3c"></i>naive</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= CONTROLLER TAB ============================= -->
+  <section class="tabpanel" id="tab-control">
+    <div class="panel" style="margin-bottom:8px;">
+      <h2>Casimir baseline vs. IDA-PBC — swing-up &amp; stabilize at R<sub>d</sub> = I</h2>
+      <div class="eqn" style="margin:2px 0 6px;">
+        $$u_{\text{Casimir}} = k_c\log(R^{\top}R_d) - d_{\text{inj}}\,\omega, \qquad u_{\text{IDA-PBC}} = u_{\text{Casimir}} - \tau_g(R) + \tau_f(R,\omega)$$
+        <small>Same init &amp; noise, ported from <code>ph_gp_sde/controller.py</code>'s variant ablation. Casimir = energy-shaping+damping only (α<sub>D</sub>=α<sub>V</sub>=0); IDA-PBC adds analytic gravity/friction cancellation \(\tau_g,\tau_f\) (this env's true torques, standing in for the repo's learned \(V_\theta,D_\theta\), unavailable client-side). Gold arrow = target \(R_d e_z\).</small>
+      </div>
+      <div class="btnrow">
+        <button class="btn primary" id="ctrlPlay">Pause</button>
+        <button class="btn" id="ctrlReset">Reset (swing-down, same seed)</button>
+        <div style="flex:1"></div>
+        <button class="btn speed active" data-speed="1">1×</button>
+        <button class="btn speed" data-speed="2">2×</button>
+        <button class="btn speed" data-speed="4">4×</button>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:2px 20px;">
+        <div class="row"><label>k_c (stiffness)</label><input type="range" id="ctrlKc" min="0" max="60" step="1" value="18"><span class="val" id="ctrlKcVal">18</span></div>
+        <div class="row"><label>Wind amplitude</label><input type="range" id="ctrlWindStd" min="0" max="6" step="0.1" value="1.5"><span class="val" id="ctrlWindStdVal">1.5</span></div>
+        <div class="row"><label>d_inj (damping)</label><input type="range" id="ctrlDinj" min="0" max="5" step="0.1" value="1.0"><span class="val" id="ctrlDinjVal">1.0</span></div>
+        <div class="row"><label>Process noise σ</label><input type="range" id="ctrlSigma" min="0" max="5" step="0.1" value="0.5"><span class="val" id="ctrlSigmaVal">0.5</span></div>
+      </div>
+    </div>
+
+    <div class="grid cols-2">
+      <div class="panel">
+        <h2>Casimir baseline (no cancellation)</h2>
+        <canvas class="scene" id="ctrlCanvasCasimir" width="480" height="480"></canvas>
+        <div class="hud" id="ctrlHudCasimir"></div>
+      </div>
+      <div class="panel">
+        <h2>IDA-PBC (+ gravity/friction cancel)</h2>
+        <canvas class="scene" id="ctrlCanvasIdapbc" width="480" height="480"></canvas>
+        <div class="hud" id="ctrlHudIdapbc"></div>
+      </div>
+    </div>
+
+    <div class="grid cols-2" style="margin-top:8px;">
+      <div class="panel">
+        <div class="chart-title">Geodesic distance to target ‖log(Rᵀ R_d)‖ (should → 0)</div>
+        <canvas class="chart" id="chartGeo" width="1400" height="150"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#00bcd4"></i>Casimir</span>
+          <span><i class="sw" style="background:#e74c3c"></i>IDA-PBC</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="chart-title">Closed-loop Lyapunov energy H_cl(R,ω) vs. target value</div>
+        <canvas class="chart" id="chartLyap" width="1400" height="150"></canvas>
+        <div class="legend">
+          <span><i class="sw" style="background:#00bcd4"></i>Casimir</span>
+          <span><i class="sw" style="background:#e74c3c"></i>IDA-PBC</span>
+          <span><i class="sw" style="background:#8a93a8"></i>target</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= MATH TAB ============================= -->
+  <section class="tabpanel" id="tab-math">
+    <div class="grid cols-2">
+      <div class="panel">
+        <h2>Port-Hamiltonian dynamics on SO(3)</h2>
+        <p>State: rotation \(q = R \in SO(3)\), body angular velocity \(\omega \in \mathbb{R}^3\), momentum \(p = I\omega\).</p>
+        <div class="eqn">
+          $$H(q,p) \;=\; \tfrac{1}{2}\, p^{\top} M^{-1}(q)\, p \;+\; V(q)$$
+        </div>
+        <div class="eqn">
+          $$\begin{bmatrix} \dot q \\ \dot p \end{bmatrix} \;=\; \Big(J(q,p) - R(q,p)\Big) \begin{bmatrix} \nabla_q H \\ \nabla_p H \end{bmatrix} \;+\; \begin{bmatrix} 0 \\ B(q) \end{bmatrix} u$$
+          <small>Interconnection \(J\) skew-symmetric (kinematics/Coriolis), dissipation \(R \succeq 0\) (friction), input map \(B(q)u\) (control torque).</small>
+        </div>
+        <div class="eqn">
+          $$\dot q = q^{\times}\,\nabla_p H, \qquad \dot p = -\big(q^{\times}\big)^{\top}\nabla_q H \;+\; p^{\times}\nabla_p H \;-\; D(q,p)\,\nabla_p H \;+\; B(q)\,u$$
+          <small>\(q^{\times}\) stacks the skew-symmetric (hat) map of each rotation-matrix row — this is the kinematic map that keeps \(q\) on SO(3).</small>
+        </div>
+        <p>In this demo's environment, \(M^{-1} = I^{-1}\) is the (isotropic) inverse inertia, \(V(q) = mgl\,(1 - q_{zz})\)
+        is gravitational potential, and \(D(q,p)\) is the state-dependent dissipation (friction) matrix.</p>
+
+        <h3>Structure-preserving integration</h3>
+        <div class="eqn">
+          $$\varphi = \omega h \;\;(\text{Lie algebra element}), \qquad R_{n+1} = R_n \cdot \exp\!\big([\varphi_{\text{avg}}]_{\times}\big)$$
+          <small>Heun (2nd order, Stratonovich) predictor–corrector, averaged in the Lie algebra \(\mathfrak{so}(3)\), then exponentiated once via Rodrigues' formula — \(R\) never leaves SO(3).</small>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Learning &amp; control layers</h2>
+        <p>H, dissipation &amp; control are parameterized with kernelized Gaussian Processes (random Fourier features), giving a posterior mean + predictive uncertainty:</p>
+        <ul class="tight" style="font-size:11px;color:var(--text-dim)">
+          <li>\(M^{-1}(q)\), \(D(q,p)\) — PSD Gaussian Processes</li>
+          <li>\(V(q)\), \(g(q)\) — Matérn/periodic Gaussian Processes</li>
+          <li>SDE trajectories integrated with Euler–Maruyama; losses combine rotation-matching, velocity-matching, and a Casimir correction term that couples plant &amp; controller Hamiltonians.</li>
+        </ul>
+        <h3>IDA-PBC vs. Neural Casimir control</h3>
+        <table class="eqtable">
+          <tr><th>Feature</th><th>IDA-PBC</th><th>Neural Casimir</th><th>This paper</th></tr>
+          <tr><td>Core idea</td><td>Direct energy shaping via exact matching eqs.</td><td>Virtual controller shapes combined energy</td><td class="hl">Virtual controller on a learned SO(3) physics model</td></tr>
+          <tr><td>State space</td><td>Physical only \((q,p)\)</td><td>Augmented \((x, \xi)\)</td><td class="hl">Augmented \((q, \omega, \xi)\), \(q \in SO(3)\)</td></tr>
+          <tr><td>Control law</td><td>\(u = (G^{\top}G)^{-1}G^{\top}(\cdots)\), closed form</td><td>Output feedback, learned</td><td class="hl">Same structure, neural approximation of \(H_c\)</td></tr>
+        </table>
+
+        <h3>Method landscape (condensed from Table 1)</h3>
+        <table class="eqtable">
+          <tr><th>Method</th><th>Dynamics</th><th>Learner</th><th>Geometry</th><th>Stochastic?</th></tr>
+          <tr><td>HNN (2019)</td><td>Hamiltonian</td><td>Neural net</td><td>Euclidean</td><td>—</td></tr>
+          <tr><td>PH-NODE (2024)</td><td>Port-Hamiltonian</td><td>Neural net</td><td>Lie group</td><td>—</td></tr>
+          <tr><td>SSGP (2022)</td><td>Hamiltonian</td><td>Gaussian Process</td><td>Euclidean</td><td>—</td></tr>
+          <tr><td>GP-PHS (2022)</td><td>Port-Hamiltonian</td><td>Gaussian Process</td><td>Euclidean</td><td>SDE</td></tr>
+          <tr><td class="hl">This paper</td><td class="hl">Port-Hamiltonian</td><td class="hl">Gaussian Process</td><td class="hl">Lie group</td><td class="hl">SDE</td></tr>
+        </table>
+        <p class="note">Full comparison table (17 prior methods) is in the paper draft, Section 2.3.</p>
+      </div>
+    </div>
+  </section>
+
+
+</main>
+
+<footer>
+  LieSPHGP — Stochastic Port-Hamiltonian Neural Process Learning of Noisy Articulated Motion Dynamics · demo generated for local exploration
+</footer>
+
+<script>
+(function(){
+"use strict";
+
+// ───────────────────────────── linear algebra (3x3 as array-of-rows) ─────────────────────────────
+function ident3(){ return [[1,0,0],[0,1,0],[0,0,1]]; }
+function transpose3(A){ return [[A[0][0],A[1][0],A[2][0]],[A[0][1],A[1][1],A[2][1]],[A[0][2],A[1][2],A[2][2]]]; }
+function matMul3(A,B){
+  const R=[[0,0,0],[0,0,0],[0,0,0]];
+  for(let i=0;i<3;i++) for(let j=0;j<3;j++){
+    let s=0; for(let k=0;k<3;k++) s+=A[i][k]*B[k][j];
+    R[i][j]=s;
+  }
+  return R;
+}
+function matVec3(A,v){ return [A[0][0]*v[0]+A[0][1]*v[1]+A[0][2]*v[2], A[1][0]*v[0]+A[1][1]*v[1]+A[1][2]*v[2], A[2][0]*v[0]+A[2][1]*v[1]+A[2][2]*v[2]]; }
+function matAdd3(A,B){ const R=[]; for(let i=0;i<3;i++){ R.push([A[i][0]+B[i][0],A[i][1]+B[i][1],A[i][2]+B[i][2]]); } return R; }
+function matScale3(A,s){ const R=[]; for(let i=0;i<3;i++){ R.push([A[i][0]*s,A[i][1]*s,A[i][2]*s]); } return R; }
+function hat3(w){ return [[0,-w[2],w[1]],[w[2],0,-w[0]],[-w[1],w[0],0]]; }
+function det3(A){ return A[0][0]*(A[1][1]*A[2][2]-A[1][2]*A[2][1]) - A[0][1]*(A[1][0]*A[2][2]-A[1][2]*A[2][0]) + A[0][2]*(A[1][0]*A[2][1]-A[1][1]*A[2][0]); }
+function frob(A){ let s=0; for(let i=0;i<3;i++) for(let j=0;j<3;j++) s+=A[i][j]*A[i][j]; return Math.sqrt(s); }
+function orthError(R){ const M=matMul3(transpose3(R),R); const D=[[M[0][0]-1,M[0][1],M[0][2]],[M[1][0],M[1][1]-1,M[1][2]],[M[2][0],M[2][1],M[2][2]-1]]; return frob(D); }
+
+function vecAdd(a,b){ return [a[0]+b[0],a[1]+b[1],a[2]+b[2]]; }
+function vecSub(a,b){ return [a[0]-b[0],a[1]-b[1],a[2]-b[2]]; }
+function vecScale(a,s){ return [a[0]*s,a[1]*s,a[2]*s]; }
+function dot(a,b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+function cross(a,b){ return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function norm(a){ return Math.sqrt(dot(a,a)); }
+
+function expSO3(phi){
+  const theta_sq = dot(phi,phi);
+  const theta = Math.sqrt(theta_sq);
+  const Phi = hat3(phi);
+  let A,B;
+  if(theta < 1e-10){ A = 1.0 - theta_sq/6.0; B = 0.5 - theta_sq/24.0; }
+  else { A = Math.sin(theta)/theta; B = (1.0-Math.cos(theta))/theta_sq; }
+  return matAdd3(matAdd3(ident3(), matScale3(Phi,A)), matScale3(matMul3(Phi,Phi), B));
+}
+
+// log: SO(3) -> so(3), faithful port of envs/windy_pendulum_3d.py::_log_so3
+function trace3(A){ return A[0][0]+A[1][1]+A[2][2]; }
+function vee3(W){ return [W[2][1], W[0][2], W[1][0]]; }
+function matSub3(A,B){ return matAdd3(A, matScale3(B,-1)); }
+function logSO3(R){
+  let cosTheta = 0.5*(trace3(R)-1.0);
+  cosTheta = Math.max(-1, Math.min(1, cosTheta));
+  const theta = Math.acos(cosTheta);
+  if(theta < 1e-10){
+    return vee3(matScale3(matSub3(R, transpose3(R)), 0.5));
+  } else if(Math.abs(theta - Math.PI) < 1e-6){
+    const M = matAdd3(R, ident3());
+    const cols = [[M[0][0],M[1][0],M[2][0]], [M[0][1],M[1][1],M[2][1]], [M[0][2],M[1][2],M[2][2]]];
+    const norms = cols.map(norm);
+    const k = norms.indexOf(Math.max(...norms));
+    return vecScale(cols[k], theta/norms[k]);
+  } else {
+    return vee3(matScale3(matSub3(R, transpose3(R)), theta/(2*Math.sin(theta))));
+  }
+}
+
+// Casimir / IDA-PBC controller variants, faithful port of the ablation in
+// src/models/3D_SO3_Windy_Pendulum/ph_gp_sde/controller.py (G = I path):
+//   u(alpha_D, alpha_V) = k_c*log(R^T R_d) - d_inj*omega
+//                          + alpha_D * D(R)*omega - alpha_V * grav(R)
+//   (0,0) -> Casimir baseline    (1,1) -> full IDA-PBC-like
+// Here D(R)*omega and grav(R) are the ENVIRONMENT'S TRUE friction/gravity
+// torques (gravityTorqueBody / frictionTorqueBody) rather than the repo's
+// learned V_theta/D_theta subnets, since those trained checkpoints aren't
+// available client-side — this isolates the structural effect of
+// cancellation exactly (no approximation error from an imperfect net).
+function safeLogSO3(M, antipodeEps){
+  const cosTheta = 0.5*(trace3(M)-1.0);
+  if(cosTheta < -1.0 + antipodeEps){
+    return vecAdd(logSO3(M), [0,0,1e-3]);
+  }
+  return logSO3(M);
+}
+function casimirAct(R, omega, Rd, kc, dInj){
+  const err = safeLogSO3(matMul3(transpose3(R), Rd), 1e-3);
+  return vecSub(vecScale(err, kc), vecScale(omega, dInj));
+}
+function idaPbcAct(R, omega, Rd, kc, dInj, p){
+  const u = casimirAct(R, omega, Rd, kc, dInj);
+  const gravCancel = vecScale(gravityTorqueBody(R, p), -1);
+  const fricCancel = frictionTorqueBody(R, omega, p);
+  return vecAdd(vecAdd(u, gravCancel), fricCancel);
+}
+function closedLoopEnergy(R, omega, Rd, kc, p){
+  const Iscalar = p.m*p.l*p.l;
+  const KE = 0.5*Iscalar*dot(omega, omega);
+  const Vp = p.m*p.g*p.l*R[2][2];
+  const phi = logSO3(matMul3(transpose3(R), Rd));
+  const spring = 0.5*kc*dot(phi, phi);
+  return KE + Vp + spring;
+}
+function closedLoopEnergyAtTarget(Rd, p){
+  return p.m*p.g*p.l*Rd[2][2];
+}
+
+// ───────────────────────────── seeded RNG + gaussian ─────────────────────────────
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeGaussian(rng){
+  let spare = null;
+  return function(){
+    if(spare !== null){ const v = spare; spare = null; return v; }
+    let u1,u2;
+    do{ u1 = rng(); } while(u1 <= 1e-12);
+    u2 = rng();
+    const mag = Math.sqrt(-2.0*Math.log(u1));
+    spare = mag*Math.sin(2*Math.PI*u2);
+    return mag*Math.cos(2*Math.PI*u2);
+  };
+}
+
+// ───────────────────────────── physics: windy pendulum on SO(3) ─────────────────────────────
+// Faithful port of envs/windy_pendulum_3d.py
+function updateWind(t, p, gaussian, rng){
+  switch(p.windType){
+    case "sine": return p.windStd * Math.sin(2*Math.PI*0.5*t);
+    case "square": return p.windStd * (Math.sin(2*Math.PI*0.5*t) >= 0 ? 1 : -1);
+    case "random": return p.windStd * gaussian();
+    case "constant": return p.windStd;
+    case "none": default: return 0.0;
+  }
+}
+function variableFriction(R, omega, p){
+  if(!p.varyingFriction) return p.frictionCoeff.slice();
+  const ez=[0,0,1];
+  const bobDir = matVec3(R, ez);
+  const heightTerm = 0.5*(1.0 - bobDir[2]);
+  const speedTerm = Math.tanh(norm(omega));
+  const scale = 1.0 + 0.5*heightTerm + 0.5*speedTerm;
+  return p.frictionCoeff.map(f => f*scale);
+}
+function gravityTorqueBody(R, p){
+  const ez=[0,0,1];
+  const r_world = vecScale(matVec3(R, ez), p.l);
+  const Fg = [0,0,-p.m*p.g];
+  return matVec3(transpose3(R), cross(r_world, Fg));
+}
+function frictionTorqueBody(R, omega, p){
+  const fric = variableFriction(R, omega, p);
+  return [fric[0]*omega[0], fric[1]*omega[1], fric[2]*omega[2]];
+}
+function computeOmegaRates(R, omega, w, u, dW, sigma, p){
+  const ez=[0,0,1];
+  const r_world = vecScale(matVec3(R, ez), p.l);
+  const tau_g_body = gravityTorqueBody(R, p);
+  const Fw_det = vecScale(p.windDir, w);
+  const tau_w_body = matVec3(transpose3(R), cross(r_world, Fw_det));
+  const tau_fric = frictionTorqueBody(R, omega, p);
+  const tau_det = vecSub(vecAdd(vecAdd(tau_g_body, tau_w_body), u), tau_fric);
+  const Iscalar = p.m*p.l*p.l; // isotropic inertia, matches env
+  const Iw = vecScale(omega, Iscalar);
+  const omega_dot_det = vecScale(vecSub(tau_det, cross(omega, Iw)), 1.0/Iscalar);
+  let dOmega_stoch = [0,0,0];
+  if(sigma > 0.0){
+    const dF = vecScale(dW, sigma);
+    const tau_stoch = matVec3(transpose3(R), cross(r_world, dF));
+    dOmega_stoch = vecScale(tau_stoch, 1.0/Iscalar);
+  }
+  return [omega_dot_det, dOmega_stoch];
+}
+function lieHeunStep(R, omega, w, u, h, sigma, dW, p){
+  const [od1, ds1] = computeOmegaRates(R, omega, w, u, dW, sigma, p);
+  const phi1 = vecScale(omega, h);
+  const R_pred = matMul3(R, expSO3(phi1));
+  const omega_pred = vecAdd(vecAdd(omega, vecScale(od1,h)), ds1);
+  const [od2, ds2] = computeOmegaRates(R_pred, omega_pred, w, u, dW, sigma, p);
+  const phi2 = vecScale(omega_pred, h);
+  const phiAvg = vecScale(vecAdd(phi1,phi2), 0.5);
+  const R_new = matMul3(R, expSO3(phiAvg));
+  const omega_new = vecAdd(omega, vecAdd(vecScale(vecAdd(od1,od2), 0.5*h), vecScale(vecAdd(ds1,ds2), 0.5)));
+  return [R_new, omega_new];
+}
+function naiveEulerStep(R, omega, w, u, h, sigma, dW, p){
+  const [od, ds] = computeOmegaRates(R, omega, w, u, dW, sigma, p);
+  const Rdot = matMul3(R, hat3(omega)); // dR/dt = R * [omega]_x, no exp map, no renormalization
+  const R_new = matAdd3(R, matScale3(Rdot, h));
+  const omega_new = vecAdd(vecAdd(omega, vecScale(od,h)), ds);
+  return [R_new, omega_new];
+}
+
+const ENV_DEFAULTS = { g:9.81, m:1.0, l:1.0, dt:0.05, windDir:[1,0,0] };
+
+function makeParams(overrides){ return Object.assign({}, ENV_DEFAULTS, overrides); }
+
+function stepEnv(state, u, p, gaussian, rng, mode){
+  let {R, omega, t} = state;
+  const n = 10, dtSub = p.dt/n;
+  t = t + p.dt;
+  const w = updateWind(t, p, gaussian, rng);
+  for(let i=0;i<n;i++){
+    let dW=[0,0,0];
+    if(p.sigma > 0){ dW = [gaussian()*Math.sqrt(dtSub), gaussian()*Math.sqrt(dtSub), gaussian()*Math.sqrt(dtSub)]; }
+    const step = mode === "naive" ? naiveEulerStep : lieHeunStep;
+    [R, omega] = step(R, omega, w, u, dtSub, p.sigma, dW, p);
+  }
+  return { R, omega, t, wind: w };
+}
+
+// step both integrators together, sharing identical noise draws for a fair comparison
+function stepEnvBoth(stateExact, stateNaive, u, p, gaussian, rng){
+  let Re = stateExact.R, oe = stateExact.omega;
+  let Rn = stateNaive.R, on = stateNaive.omega;
+  const n = 10, dtSub = p.dt/n;
+  const t = stateExact.t + p.dt;
+  const w = updateWind(t, p, gaussian, rng);
+  for(let i=0;i<n;i++){
+    let dW=[0,0,0];
+    if(p.sigma > 0){ dW = [gaussian()*Math.sqrt(dtSub), gaussian()*Math.sqrt(dtSub), gaussian()*Math.sqrt(dtSub)]; }
+    [Re, oe] = lieHeunStep(Re, oe, w, u, dtSub, p.sigma, dW, p);
+    [Rn, on] = naiveEulerStep(Rn, on, w, u, dtSub, p.sigma, dW, p);
+  }
+  return [ {R:Re, omega:oe, t, wind:w}, {R:Rn, omega:on, t, wind:w} ];
+}
+
+function initialState(rng){
+  const R0 = expSO3([0.55, 0.35, 0.05]); // fixed tasteful initial tilt
+  const omega0 = [0.1, -0.15, 0.05];
+  return { R: R0, omega: omega0, t: 0.0, wind: 0.0 };
+}
+
+// ───────────────────────────── 3D projection / rendering ─────────────────────────────
+function makeCamera(){ return { yaw: 0.7, pitch: 0.45, dist: 4.2, focal: 900 }; }
+function rotateForCamera([x,y,z], yaw, pitch){
+  const cy=Math.cos(yaw), sy=Math.sin(yaw);
+  const x1 = x*cy - y*sy, y1 = x*sy + y*cy, z1 = z;
+  const cp=Math.cos(pitch), sp=Math.sin(pitch);
+  const y2 = y1*cp - z1*sp, z2 = y1*sp + z1*cp;
+  return [x1, y2, z2];
+}
+function project(pt, cam, w, h){
+  const [rx,ry,rz] = rotateForCamera(pt, cam.yaw, cam.pitch);
+  const denom = cam.dist - ry;
+  const s = cam.focal / Math.max(denom, 0.35) / w * 2.0;
+  return { x: w/2 + rx*s*w/2, y: h/2 - rz*s*h/2, depth: denom };
+}
+
+function drawScene(ctx, w, h, cam, state, trail, opts){
+  opts = opts || {};
+  ctx.clearRect(0,0,w,h);
+  const { R, omega, t, wind } = state;
+  const ez=[0,0,1];
+
+  // ground circle
+  ctx.beginPath();
+  let first = true;
+  for(let i=0;i<=48;i++){
+    const th = i/48*2*Math.PI;
+    const p3 = [1.35*Math.cos(th), 1.35*Math.sin(th), 0];
+    const pr = project(p3, cam, w, h);
+    if(first){ ctx.moveTo(pr.x, pr.y); first=false; } else ctx.lineTo(pr.x, pr.y);
+  }
+  ctx.strokeStyle = "rgba(120,144,156,0.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // gravity arrow (dashed, down)
+  drawArrow(ctx, [0,0,0], [0,0,-0.5], cam, w, h, "#8a93a8", 1.5, true);
+
+  // wind arrow
+  if(Math.abs(wind) > 1e-6){
+    const wv = vecScale(opts.windDir || [1,0,0], wind*0.28);
+    drawArrow(ctx, [0,0,0], wv, cam, w, h, "#00bcd4", 2.2, false);
+  }
+
+  const bob = vecScale(matVec3(R, ez), 1.0);
+
+  // rod + trail
+  if(trail && trail.length > 1){
+    ctx.beginPath();
+    for(let i=0;i<trail.length;i++){
+      const pr = project(trail[i], cam, w, h);
+      if(i===0) ctx.moveTo(pr.x,pr.y); else ctx.lineTo(pr.x,pr.y);
+    }
+    ctx.strokeStyle = "rgba(52,152,219,0.35)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+
+  const o0 = project([0,0,0], cam, w, h);
+  const ob = project(bob, cam, w, h);
+  ctx.beginPath(); ctx.moveTo(o0.x,o0.y); ctx.lineTo(ob.x,ob.y);
+  ctx.strokeStyle = "#555b6e"; ctx.lineWidth = 3; ctx.lineCap="round"; ctx.stroke();
+
+  // pivot
+  ctx.beginPath(); ctx.arc(o0.x,o0.y,4,0,7); ctx.fillStyle="#0b0e14"; ctx.strokeStyle="#dbe2f0"; ctx.lineWidth=1.5; ctx.fill(); ctx.stroke();
+
+  // body axes at bob
+  const axisColors = ["#e74c3c","#2ecc71","#3498db"];
+  for(let i=0;i<3;i++){
+    const e=[0,0,0]; e[i]=1;
+    const tip = vecAdd(bob, vecScale(matVec3(R,e), 0.32));
+    drawArrow(ctx, bob, vecSub(tip,bob), cam, w, h, axisColors[i], 2, false);
+  }
+
+  // bob
+  ctx.beginPath(); ctx.arc(ob.x, ob.y, 8, 0, 7);
+  ctx.fillStyle = "#cc4d4d"; ctx.fill();
+  ctx.strokeStyle = "#2a0d0d"; ctx.lineWidth=1; ctx.stroke();
+}
+
+function drawArrow(ctx, from3, delta3, cam, w, h, color, lw, dashed){
+  const to3 = vecAdd(from3, delta3);
+  const a = project(from3, cam, w, h), b = project(to3, cam, w, h);
+  ctx.save();
+  if(dashed) ctx.setLineDash([4,4]); else ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y);
+  ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke();
+  ctx.setLineDash([]);
+  const ang = Math.atan2(b.y-a.y, b.x-a.x);
+  const hl = 6;
+  ctx.beginPath();
+  ctx.moveTo(b.x, b.y);
+  ctx.lineTo(b.x - hl*Math.cos(ang-0.4), b.y - hl*Math.sin(ang-0.4));
+  ctx.lineTo(b.x - hl*Math.cos(ang+0.4), b.y - hl*Math.sin(ang+0.4));
+  ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+  ctx.restore();
+}
+
+function attachOrbitControls(canvas, cam, onChange){
+  let dragging=false, lastX=0, lastY=0;
+  canvas.addEventListener("mousedown", e=>{ dragging=true; lastX=e.clientX; lastY=e.clientY; });
+  window.addEventListener("mouseup", ()=>{ dragging=false; });
+  window.addEventListener("mousemove", e=>{
+    if(!dragging) return;
+    const dx = e.clientX-lastX, dy = e.clientY-lastY;
+    lastX=e.clientX; lastY=e.clientY;
+    cam.yaw += dx*0.008;
+    cam.pitch = Math.max(-1.4, Math.min(1.4, cam.pitch + dy*0.008));
+    if(onChange) onChange();
+  });
+  canvas.addEventListener("wheel", e=>{
+    e.preventDefault();
+    cam.dist = Math.max(2.2, Math.min(9, cam.dist + e.deltaY*0.004));
+    if(onChange) onChange();
+  }, {passive:false});
+}
+
+// ───────────────────────────── generic line chart ─────────────────────────────
+function drawLineChart(canvas, series, opts){
+  opts = opts || {};
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+  const pad = {l: 34, r: 8, t: 8, b: 16};
+  const plotW = w - pad.l - pad.r, plotH = h - pad.t - pad.b;
+
+  let allVals = [];
+  series.forEach(s => s.data.forEach(v => { if(v!==null && isFinite(v)) allVals.push(v); }));
+  if(opts.bands){
+    opts.bands.forEach(bd => { bd.upper.forEach(v=>{ if(isFinite(v)) allVals.push(v); }); bd.lower.forEach(v=>{ if(isFinite(v)) allVals.push(v); }); });
+  }
+  if(allVals.length===0) return;
+  let vmin = Math.min.apply(null, allVals), vmax = Math.max.apply(null, allVals);
+  if(opts.log){
+    vmin = Math.max(vmin, 1e-16);
+  }
+  if(vmax - vmin < 1e-9){ vmax += 1; vmin -= 1; }
+  const padF = (vmax-vmin)*0.08;
+  if(!opts.log){ vmin -= padF; vmax += padF; }
+
+  function yFor(v){
+    if(opts.log){
+      const lv = Math.log10(Math.max(v,1e-16));
+      const lmin = Math.log10(Math.max(vmin,1e-16)), lmax = Math.log10(Math.max(vmax,1e-15));
+      return pad.t + plotH - (lv-lmin)/(lmax-lmin+1e-12)*plotH;
+    }
+    return pad.t + plotH - (v-vmin)/(vmax-vmin)*plotH;
+  }
+  const n = Math.max.apply(null, series.map(s=>s.data.length).concat([1]));
+  function xFor(i){ return pad.l + (n<=1?0:i/(n-1))*plotW; }
+
+  // gridlines
+  ctx.strokeStyle = "rgba(120,144,156,0.15)";
+  ctx.lineWidth = 1;
+  for(let i=0;i<=4;i++){
+    const gy = pad.t + i/4*plotH;
+    ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(w-pad.r, gy); ctx.stroke();
+  }
+  ctx.fillStyle = "#5b6478"; ctx.font = "9.5px monospace";
+  ctx.fillText(opts.log ? vmax.toExponential(0) : vmax.toFixed(2), 2, pad.t+8);
+  ctx.fillText(opts.log ? vmin.toExponential(0) : vmin.toFixed(2), 2, pad.t+plotH);
+
+  // bands (shaded uncertainty regions)
+  if(opts.bands){
+    opts.bands.forEach(bd=>{
+      ctx.beginPath();
+      for(let i=0;i<bd.upper.length;i++){ const x=xFor(i), y=yFor(bd.upper[i]); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }
+      for(let i=bd.lower.length-1;i>=0;i--){ const x=xFor(i), y=yFor(bd.lower[i]); ctx.lineTo(x,y); }
+      ctx.closePath();
+      ctx.fillStyle = bd.color || "rgba(0,188,212,0.15)";
+      ctx.fill();
+    });
+  }
+
+  // series lines
+  series.forEach(s=>{
+    ctx.beginPath();
+    let started=false;
+    for(let i=0;i<s.data.length;i++){
+      const v = s.data[i];
+      if(v===null || !isFinite(v)){ started=false; continue; }
+      const x = xFor(i), y = yFor(v);
+      if(!started){ ctx.moveTo(x,y); started=true; } else ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.lw || 1.6;
+    if(s.dash) ctx.setLineDash(s.dash); else ctx.setLineDash([]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════════════════════════════
+document.querySelectorAll(".tab-btn").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+    document.querySelectorAll(".tabpanel").forEach(p=>p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-"+btn.dataset.tab).classList.add("active");
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// TAB 1: LIVE SIMULATOR
+// ═══════════════════════════════════════════════════════════════════════
+(function(){
+  const canvas = document.getElementById("simCanvas");
+  const ctx = canvas.getContext("2d");
+  const cam = makeCamera();
+  let rngSeed = 1234567;
+  let rng = mulberry32(rngSeed);
+  let gaussian = makeGaussian(rng);
+
+  const params = makeParams({ windType:"sine", windStd:1.5, sigma:1.0, frictionCoeff:[0.15,0.15,0.15], varyingFriction:true });
+  let state = initialState(rng);
+  let trail = [];
+  let running = true;
+  let speed = 1;
+
+  const energyHist = { H:[], T:[], V:[] };
+  const omegaHist = { x:[], y:[], z:[], mag:[] };
+  const MAXLEN = 260;
+
+  function pushHist(){
+    const Iscalar = params.m*params.l*params.l;
+    const T = 0.5*Iscalar*dot(state.omega, state.omega);
+    const V = params.m*params.g*params.l*(1.0 - matVec3(state.R,[0,0,1])[2]);
+    energyHist.H.push(T+V); energyHist.T.push(T); energyHist.V.push(V);
+    omegaHist.x.push(state.omega[0]); omegaHist.y.push(state.omega[1]); omegaHist.z.push(state.omega[2]); omegaHist.mag.push(norm(state.omega));
+    [energyHist.H, energyHist.T, energyHist.V, omegaHist.x, omegaHist.y, omegaHist.z, omegaHist.mag].forEach(arr=>{
+      while(arr.length > MAXLEN) arr.shift();
+    });
+  }
+  pushHist();
+
+  function readControls(){
+    params.windType = document.getElementById("windType").value;
+    params.windStd = parseFloat(document.getElementById("windStd").value);
+    params.sigma = parseFloat(document.getElementById("sigma").value);
+    const f = parseFloat(document.getElementById("friction").value);
+    params.frictionCoeff = [f,f,f];
+    params.varyingFriction = document.getElementById("varyingFriction").checked;
+  }
+  ["windType","windStd","sigma","friction"].forEach(id=>{
+    document.getElementById(id).addEventListener("input", ()=>{
+      readControls();
+      const valEl = document.getElementById(id+"Val");
+      if(valEl) valEl.textContent = document.getElementById(id).type==="range" ? parseFloat(document.getElementById(id).value).toFixed(1) : "";
+    });
+  });
+  document.getElementById("varyingFriction").addEventListener("change", readControls);
+  readControls();
+
+  function currentU(){
+    return [parseFloat(document.getElementById("ux").value), parseFloat(document.getElementById("uy").value), parseFloat(document.getElementById("uz").value)];
+  }
+  ["ux","uy","uz"].forEach(id=>{
+    document.getElementById(id).addEventListener("input", ()=>{
+      document.getElementById(id+"Val").textContent = parseFloat(document.getElementById(id).value).toFixed(2);
+    });
+  });
+
+  document.getElementById("simPlay").addEventListener("click", (e)=>{
+    running = !running;
+    e.target.textContent = running ? "Pause" : "Play";
+  });
+  document.getElementById("simReset").addEventListener("click", ()=>{
+    rngSeed = (rngSeed*1103515245 + 12345) >>> 0;
+    rng = mulberry32(rngSeed || 42);
+    gaussian = makeGaussian(rng);
+    state = initialState(rng);
+    trail = [];
+    energyHist.H=[]; energyHist.T=[]; energyHist.V=[];
+    omegaHist.x=[]; omegaHist.y=[]; omegaHist.z=[]; omegaHist.mag=[];
+    pushHist();
+  });
+  document.querySelectorAll("button.speed").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      document.querySelectorAll("button.speed").forEach(x=>x.classList.remove("active"));
+      b.classList.add("active");
+      speed = parseFloat(b.dataset.speed);
+    });
+  });
+
+  attachOrbitControls(canvas, cam, null);
+
+  function fmtBad(v, thresh){ return Math.abs(v) > thresh ? "bad" : "good"; }
+
+  function updateHud(){
+    const hud = document.getElementById("simHud");
+    const detR = det3(state.R);
+    const oe = orthError(state.R);
+    hud.innerHTML = `
+      <span class="k">t</span><span class="v">${state.t.toFixed(2)} s</span>
+      <span class="k">wind</span><span class="v">${state.wind.toFixed(2)}</span>
+      <span class="k">‖ω‖</span><span class="v">${norm(state.omega).toFixed(2)} rad/s</span>
+      <span class="k">det(R)</span><span class="v ${fmtBad(detR-1,1e-4)}">${detR.toFixed(6)}</span>
+      <span class="k">‖RᵀR−I‖</span><span class="v ${fmtBad(oe,1e-4)}">${oe.toExponential(1)}</span>
+      <span class="k">ω</span><span class="v">[${state.omega.map(v=>v.toFixed(2)).join(", ")}]</span>
+    `;
+  }
+
+  let lastTime = null, acc = 0;
+  const chartEnergy = document.getElementById("chartEnergy");
+  const chartOmega = document.getElementById("chartOmega");
+
+  function frame(now){
+    requestAnimationFrame(frame);
+    if(lastTime===null) lastTime = now;
+    const dtReal = Math.min((now-lastTime)/1000, 0.25);
+    lastTime = now;
+    if(running){
+      acc += dtReal*speed;
+      while(acc >= params.dt){
+        acc -= params.dt;
+        state = stepEnv(state, currentU(), params, gaussian, rng, "exact");
+        trail.push(matVec3(state.R,[0,0,1]));
+        if(trail.length > 140) trail.shift();
+        pushHist();
+      }
+    }
+    drawScene(ctx, canvas.width, canvas.height, cam, state, trail, {windDir: params.windDir});
+    updateHud();
+    drawLineChart(chartEnergy, [
+      {data: energyHist.H, color:"#3498db"},
+      {data: energyHist.T, color:"#2ecc71"},
+      {data: energyHist.V, color:"#e74c3c"},
+    ]);
+    drawLineChart(chartOmega, [
+      {data: omegaHist.x, color:"#e74c3c"},
+      {data: omegaHist.y, color:"#2ecc71"},
+      {data: omegaHist.z, color:"#3498db"},
+      {data: omegaHist.mag, color:"#f1c40f", dash:[3,2]},
+    ]);
+  }
+  requestAnimationFrame(frame);
+})();
+
+// ═══════════════════════════════════════════════════════════════════════
+// TAB 2: MANIFOLD INTEGRITY (exact vs naive)
+// ═══════════════════════════════════════════════════════════════════════
+(function(){
+  const canvasE = document.getElementById("manCanvasExact");
+  const canvasN = document.getElementById("manCanvasNaive");
+  const ctxE = canvasE.getContext("2d");
+  const ctxN = canvasN.getContext("2d");
+  const camE = makeCamera(), camN = makeCamera();
+
+  const params = makeParams({ windType:"sine", windStd:3.0, sigma:2.0, frictionCoeff:[0.05,0.05,0.05], varyingFriction:false });
+
+  let seed = 777;
+  let rng, gaussian, stateE, stateN, trailE, trailN, running = true;
+  let detHistE=[], detHistN=[], orthHistE=[], orthHistN=[];
+  const MAXLEN = 300;
+
+  function resetSims(){
+    rng = mulberry32(seed);
+    gaussian = makeGaussian(rng);
+    stateE = initialState(rng);
+    stateN = { R: stateE.R.map(r=>r.slice()), omega: stateE.omega.slice(), t: 0, wind: 0 };
+    trailE = []; trailN = [];
+    detHistE=[]; detHistN=[]; orthHistE=[]; orthHistN=[];
+    pushHist();
+  }
+  function pushHist(){
+    detHistE.push(det3(stateE.R)); detHistN.push(det3(stateN.R));
+    orthHistE.push(Math.max(orthError(stateE.R),1e-16)); orthHistN.push(Math.max(orthError(stateN.R),1e-16));
+    [detHistE,detHistN,orthHistE,orthHistN].forEach(arr=>{ while(arr.length>MAXLEN) arr.shift(); });
+  }
+  resetSims();
+
+  attachOrbitControls(canvasE, camE, null);
+  attachOrbitControls(canvasN, camN, null);
+
+  document.getElementById("manPlay").addEventListener("click",(e)=>{
+    running = !running; e.target.textContent = running ? "Pause" : "Play";
+  });
+  document.getElementById("manReset").addEventListener("click", resetSims);
+
+  function updateHud(id, state, diverged){
+    const detR = det3(state.R), oe = orthError(state.R);
+    document.getElementById(id).innerHTML = `
+      <span class="k">t</span><span class="v">${state.t.toFixed(2)} s</span>
+      <span class="k">det(R)</span><span class="v ${Math.abs(detR-1)>1e-3?"bad":"good"}">${detR.toFixed(4)}</span>
+      <span class="k">‖RᵀR−I‖</span><span class="v ${oe>1e-3?"bad":"good"}">${oe.toExponential(2)}</span>
+      <span class="k">status</span><span class="v ${diverged?"bad":"good"}">${diverged?"DIVERGED":"stable"}</span>
+    `;
+  }
+
+  let lastTime=null, acc=0;
+  const chartDet = document.getElementById("chartDet");
+  const chartOrth = document.getElementById("chartOrth");
+  const u0 = [0,0,0];
+
+  function isDiverged(state){
+    for(let i=0;i<3;i++) for(let j=0;j<3;j++) if(!isFinite(state.R[i][j]) || Math.abs(state.R[i][j])>25) return true;
+    return false;
+  }
+
+  function frame(now){
+    requestAnimationFrame(frame);
+    if(lastTime===null) lastTime=now;
+    const dtReal = Math.min((now-lastTime)/1000, 0.25);
+    lastTime = now;
+    const naiveDiverged = isDiverged(stateN);
+    if(running){
+      acc += dtReal;
+      while(acc >= params.dt){
+        acc -= params.dt;
+        const [ne, nn] = stepEnvBoth(stateE, naiveDiverged ? {...stateN} : stateN, u0, params, gaussian, rng);
+        stateE = ne;
+        if(!naiveDiverged) stateN = nn; else stateN = {...stateN, t: stateN.t+params.dt};
+        trailE.push(matVec3(stateE.R,[0,0,1])); if(trailE.length>120) trailE.shift();
+        if(!naiveDiverged){ trailN.push(matVec3(stateN.R,[0,0,1])); if(trailN.length>120) trailN.shift(); }
+        pushHist();
+      }
+    }
+    drawScene(ctxE, canvasE.width, canvasE.height, camE, stateE, trailE, {windDir: params.windDir});
+    if(!naiveDiverged){ drawScene(ctxN, canvasN.width, canvasN.height, camN, stateN, trailN, {windDir: params.windDir}); }
+    else{
+      ctxN.clearRect(0,0,canvasN.width,canvasN.height);
+      ctxN.fillStyle="#e74c3c"; ctxN.font="14px monospace"; ctxN.textAlign="center";
+      ctxN.fillText("rotation matrix diverged — R left SO(3)", canvasN.width/2, canvasN.height/2);
+      ctxN.textAlign="start";
+    }
+    updateHud("manHudExact", stateE, false);
+    updateHud("manHudNaive", stateN, naiveDiverged);
+    drawLineChart(chartDet, [
+      {data: detHistE, color:"#00bcd4"},
+      {data: detHistN, color:"#e74c3c"},
+    ]);
+    drawLineChart(chartOrth, [
+      {data: orthHistE, color:"#00bcd4"},
+      {data: orthHistN, color:"#e74c3c"},
+    ], {log:true});
+  }
+  requestAnimationFrame(frame);
+})();
+
+// ═══════════════════════════════════════════════════════════════════════
+// TAB 3: CONTROLLER (Casimir baseline vs. IDA-PBC swing-up / stabilization)
+// ═══════════════════════════════════════════════════════════════════════
+(function(){
+  const canvasC = document.getElementById("ctrlCanvasCasimir");
+  const canvasI = document.getElementById("ctrlCanvasIdapbc");
+  const ctxC = canvasC.getContext("2d");
+  const ctxI = canvasI.getContext("2d");
+  const camC = makeCamera(), camI = makeCamera();
+  let rngSeed = 424242;
+  let rng = mulberry32(rngSeed);
+  let gaussian = makeGaussian(rng);
+
+  const Rd = ident3(); // target: bob pointing straight up (unstable equilibrium)
+  const params = makeParams({ windType:"sine", windStd:1.5, sigma:0.5, frictionCoeff:[0.2,0.2,0.2], varyingFriction:true });
+  let kc = 18, dInj = 1.0;
+  let running = true;
+  let speed = 1;
+
+  function swingDownStart(){
+    // near-antipodal tilt (bob mostly hanging down) — exercises the cut-locus deadband too
+    return { R: expSO3([Math.PI-0.3, 0.15, 0]), omega: [0.1,-0.05,0.05], t: 0, wind: 0 };
+  }
+  let stateC = swingDownStart();
+  let stateI = { R: stateC.R.map(r=>r.slice()), omega: stateC.omega.slice(), t: 0, wind: 0 };
+  let trailC = [], trailI = [];
+  const geoHistC = [], geoHistI = [], lyapHistC = [], lyapHistI = [], lyapTargetHist = [];
+  const MAXLEN = 300;
+
+  function pushHist(){
+    geoHistC.push(norm(logSO3(matMul3(transpose3(stateC.R), Rd))));
+    geoHistI.push(norm(logSO3(matMul3(transpose3(stateI.R), Rd))));
+    lyapHistC.push(closedLoopEnergy(stateC.R, stateC.omega, Rd, kc, params));
+    lyapHistI.push(closedLoopEnergy(stateI.R, stateI.omega, Rd, kc, params));
+    lyapTargetHist.push(closedLoopEnergyAtTarget(Rd, params));
+    [geoHistC, geoHistI, lyapHistC, lyapHistI, lyapTargetHist].forEach(arr=>{ while(arr.length>MAXLEN) arr.shift(); });
+  }
+  pushHist();
+
+  // step both controllers together, sharing identical wind + noise draws
+  function stepControlBoth(){
+    const n = 10, dtSub = params.dt/n;
+    const t = stateC.t + params.dt;
+    const w = updateWind(t, params, gaussian, rng);
+    let Rc = stateC.R, oc = stateC.omega, Ri = stateI.R, oi = stateI.omega;
+    for(let i=0;i<n;i++){
+      let dW=[0,0,0];
+      if(params.sigma > 0){ dW = [gaussian()*Math.sqrt(dtSub), gaussian()*Math.sqrt(dtSub), gaussian()*Math.sqrt(dtSub)]; }
+      const uC = casimirAct(Rc, oc, Rd, kc, dInj);
+      const uI = idaPbcAct(Ri, oi, Rd, kc, dInj, params);
+      [Rc, oc] = lieHeunStep(Rc, oc, w, uC, dtSub, params.sigma, dW, params);
+      [Ri, oi] = lieHeunStep(Ri, oi, w, uI, dtSub, params.sigma, dW, params);
+    }
+    stateC = {R:Rc, omega:oc, t, wind:w};
+    stateI = {R:Ri, omega:oi, t, wind:w};
+  }
+
+  function readControls(){
+    kc = parseFloat(document.getElementById("ctrlKc").value);
+    dInj = parseFloat(document.getElementById("ctrlDinj").value);
+    params.windStd = parseFloat(document.getElementById("ctrlWindStd").value);
+    params.sigma = parseFloat(document.getElementById("ctrlSigma").value);
+  }
+  ["ctrlKc","ctrlDinj","ctrlWindStd","ctrlSigma"].forEach(id=>{
+    document.getElementById(id).addEventListener("input", ()=>{
+      readControls();
+      document.getElementById(id+"Val").textContent = parseFloat(document.getElementById(id).value).toFixed(id==="ctrlKc"?0:1);
+    });
+  });
+  readControls();
+
+  document.getElementById("ctrlPlay").addEventListener("click", (e)=>{
+    running = !running;
+    e.target.textContent = running ? "Pause" : "Play";
+  });
+  document.getElementById("ctrlReset").addEventListener("click", ()=>{
+    rngSeed = (rngSeed*1103515245 + 12345) >>> 0;
+    rng = mulberry32(rngSeed || 7);
+    gaussian = makeGaussian(rng);
+    stateC = swingDownStart();
+    stateI = { R: stateC.R.map(r=>r.slice()), omega: stateC.omega.slice(), t: 0, wind: 0 };
+    trailC = []; trailI = [];
+    geoHistC.length=0; geoHistI.length=0; lyapHistC.length=0; lyapHistI.length=0; lyapTargetHist.length=0;
+    pushHist();
+  });
+  document.querySelectorAll('#tab-control button.speed').forEach(b=>{
+    b.addEventListener("click", ()=>{
+      document.querySelectorAll('#tab-control button.speed').forEach(x=>x.classList.remove("active"));
+      b.classList.add("active");
+      speed = parseFloat(b.dataset.speed);
+    });
+  });
+
+  attachOrbitControls(canvasC, camC, null);
+  attachOrbitControls(canvasI, camI, null);
+
+  function updateHud(id, state, geoHist, lyapHist){
+    const hud = document.getElementById(id);
+    const d = geoHist[geoHist.length-1];
+    const Hcl = lyapHist[lyapHist.length-1];
+    const HclT = lyapTargetHist[lyapTargetHist.length-1];
+    hud.innerHTML = `
+      <span class="k">t</span><span class="v">${state.t.toFixed(2)} s</span>
+      <span class="k">wind</span><span class="v">${state.wind.toFixed(2)}</span>
+      <span class="k">‖log(RᵀR_d)‖</span><span class="v ${d>0.3?"warn":"good"}">${d.toFixed(3)}</span>
+      <span class="k">H_cl</span><span class="v">${Hcl.toFixed(2)}</span>
+      <span class="k">H_cl target</span><span class="v">${HclT.toFixed(2)}</span>
+    `;
+  }
+
+  let lastTime=null, acc=0;
+  const chartGeo = document.getElementById("chartGeo");
+  const chartLyap = document.getElementById("chartLyap");
+
+  function frame(now){
+    requestAnimationFrame(frame);
+    if(lastTime===null) lastTime = now;
+    const dtReal = Math.min((now-lastTime)/1000, 0.25);
+    lastTime = now;
+    if(running){
+      acc += dtReal*speed;
+      while(acc >= params.dt){
+        acc -= params.dt;
+        stepControlBoth();
+        trailC.push(matVec3(stateC.R,[0,0,1])); if(trailC.length>140) trailC.shift();
+        trailI.push(matVec3(stateI.R,[0,0,1])); if(trailI.length>140) trailI.shift();
+        pushHist();
+      }
+    }
+    drawScene(ctxC, canvasC.width, canvasC.height, camC, stateC, trailC, {windDir: params.windDir});
+    drawArrow(ctxC, [0,0,0], vecScale(matVec3(Rd,[0,0,1]), 0.55), camC, canvasC.width, canvasC.height, "#f1c40f", 2, true);
+    drawScene(ctxI, canvasI.width, canvasI.height, camI, stateI, trailI, {windDir: params.windDir});
+    drawArrow(ctxI, [0,0,0], vecScale(matVec3(Rd,[0,0,1]), 0.55), camI, canvasI.width, canvasI.height, "#f1c40f", 2, true);
+    updateHud("ctrlHudCasimir", stateC, geoHistC, lyapHistC);
+    updateHud("ctrlHudIdapbc", stateI, geoHistI, lyapHistI);
+    drawLineChart(chartGeo, [
+      {data: geoHistC, color:"#00bcd4"},
+      {data: geoHistI, color:"#e74c3c"},
+    ]);
+    drawLineChart(chartLyap, [
+      {data: lyapHistC, color:"#00bcd4"},
+      {data: lyapHistI, color:"#e74c3c"},
+      {data: lyapTargetHist, color:"#8a93a8", dash:[4,3]},
+    ]);
+  }
+  requestAnimationFrame(frame);
+})();
+
+})();
+</script>
+<script defer>
+document.addEventListener("DOMContentLoaded", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "\\(", right: "\\)", display: false}
+      ],
+      throwOnError: false
+    });
+  }
+});
+</script>
+</body>
+</html>
